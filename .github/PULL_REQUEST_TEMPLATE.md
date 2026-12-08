@@ -1,20 +1,17 @@
 ## Summary
-Brief description of what this PR does and why.
+Brief description of what this PR does.
 
 ## Changes
 - Change 1
 - Change 2
 
 ## Testing
-- [ ] `go test ./...` passes
-- [ ] `go vet ./...` passes
-- [ ] `cd npm && npm test` passes (if npm/ touched)
-- [ ] `make ci` passes when local tools are available
-- [ ] Tested on: (OS / shell / target CLI if relevant)
+- [ ] Tests pass locally
+- [ ] Tested on: (OS/environment)
 
 ## Documentation
-- [ ] Updated `README.md` / `QUICKSTART.md` (if user-facing)
-- [ ] Updated `CLAUDE.md` / `AGENTS.md` (if architecture or conventions change)
+- [ ] Updated README.md (if applicable)
+- [ ] Updated AGENTS.md (if applicable)
 
 ## Related Issues
 Closes #
