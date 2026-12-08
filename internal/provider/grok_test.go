@@ -293,6 +293,57 @@ func TestGrokAuthProviderCommand(t *testing.T) {
 	}
 }
 
+// TestGrokRegionRE is the executable form of the "never widen grokRegionRE"
+// rule: the region is embedded in an auth_provider_command that Grok runs via
+// `sh -c`, so any shell metacharacter accepted here is command injection.
+func TestGrokRegionRE(t *testing.T) {
+	tests := []struct {
+		name   string
+		region string
+		want   bool
+	}{
+		{"us region", "us-east-1", true},
+		{"eu region", "eu-central-1", true},
+		{"ap region", "ap-southeast-2", true},
+		{"me region", "me-south-1", true},
+		{"gov region", "us-gov-west-1", true},
+		{"empty", "", false},
+		{"space", "us west 2", false},
+		{"semicolon", "us-west-2;id", false},
+		{"command substitution", "us-west-2$(id)", false},
+		{"variable", "us-west-2$HOME", false},
+		{"backtick", "us-west-2`id`", false},
+		{"pipe", "us-west-2|id", false},
+		{"ampersand", "us-west-2&id", false},
+		{"logical and", "us-west-2&&id", false},
+		{"single quote", "us-west-2'", false},
+		{"double quote", `us-west-2"`, false},
+		{"backslash", `us-west-2\`, false},
+		{"redirect out", "us-west-2>f", false},
+		{"redirect in", "us-west-2<f", false},
+		{"parens", "us-west-2(id)", false},
+		{"braces", "us-west-{2,3}", false},
+		{"glob", "us-west-*", false},
+		{"comment", "us-west-2#", false},
+		{"bang", "us-west-2!", false},
+		{"tilde", "~us-west-2", false},
+		{"newline", "us-west-2\nid", false},
+		{"trailing newline", "us-west-2\n", false},
+		{"tab", "us-west-2\tid", false},
+		{"uppercase", "US-WEST-2", false},
+		{"dot", "us.west.2", false},
+		{"underscore", "us_west_2", false},
+		{"non-ASCII digit", "us-west-٢", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := grokRegionRE.MatchString(tt.region); got != tt.want {
+				t.Errorf("grokRegionRE.MatchString(%q) = %v, want %v", tt.region, got, tt.want)
+			}
+		})
+	}
+}
+
 // TestGrok_BuildConfig_IAMCommandUsesResolvedRegion: a Bedrock API key only
 // works in the region it was minted for, so the auth command must carry the
 // region the model block actually points at — not the requested one.
