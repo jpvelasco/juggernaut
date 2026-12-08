@@ -2,10 +2,12 @@ package keychain_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jpvelasco/juggernaut/v5/internal/keychain"
@@ -13,24 +15,46 @@ import (
 	"github.com/jpvelasco/juggernaut/v5/internal/testutil"
 )
 
-func testStore() *keychain.Store {
-	svc := os.Getenv("JUGGERNAUT_KEYCHAIN_SERVICE")
-	if svc == "" {
-		svc = "juggernaut-test-isolated"
+var serviceSeq atomic.Uint64
+
+// uniqueService returns a service name no other test (or process) shares, safe
+// for every keychain backend: only [A-Za-z0-9_-] and short. kind separates the
+// stores a test creates from its availability probe.
+func uniqueService(t *testing.T, kind string) string {
+	t.Helper()
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
+			return r
+		}
+		return '-'
+	}, t.Name())
+	if len(name) > 40 {
+		name = name[:40]
 	}
-	return keychain.NewStore(svc)
+	return fmt.Sprintf("jug-kc-%s-%s-%d-%d", kind, name, os.Getpid(), serviceSeq.Add(1))
+}
+
+// testStore returns a Store on a service private to this test, deleted again
+// on cleanup. Sharing one service across tests let leftover entries (such as
+// the availability probe's "probe") leak between them on Windows.
+func testStore(t *testing.T) *keychain.Store {
+	t.Helper()
+	s := keychain.NewStore(uniqueService(t, "store"))
+	t.Cleanup(func() { _ = s.Delete() })
+	return s
 }
 
 func TestDefault_UsesEnvServiceOverride(t *testing.T) {
 	// With the override set, Default() must return a usable store. We can't
 	// inspect the private service field, so assert behaviour: a Get on a clean
 	// isolated service returns empty without error.
-	t.Setenv("JUGGERNAUT_KEYCHAIN_SERVICE", "jug-default-test")
+	t.Setenv("JUGGERNAUT_KEYCHAIN_SERVICE", uniqueService(t, "default"))
 	s := keychain.Default()
 	if s == nil {
 		t.Fatal("Default() returned nil")
 	}
-	skipIfUnavailable(t, s)
+	t.Cleanup(func() { _ = s.Delete() })
+	skipIfUnavailable(t)
 	_ = s.Delete()
 	got, err := s.Get()
 	if err != nil {
@@ -51,24 +75,27 @@ func TestDefault_NoOverrideReturnsStore(t *testing.T) {
 // skipIfUnavailable skips the test if the keychain backend is not available.
 // On headless Linux CI (no Secret Service daemon), all keychain ops fail.
 // On macOS CI the 'security' command blocks indefinitely waiting for keychain
-// unlock, so Set() never returns — skip on darwin as well.
-func skipIfUnavailable(t *testing.T, s *keychain.Store) {
+// unlock, so Set() never returns — skip on darwin as well. It probes a
+// throwaway service of its own, never the store under test.
+func skipIfUnavailable(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "darwin" {
 		t.Skip("keychain security command hangs on macOS CI")
 	}
-	if err := s.Set("probe"); err != nil {
+	probe := keychain.NewStore(uniqueService(t, "probe"))
+	t.Cleanup(func() { _ = probe.Delete() })
+	if err := probe.Set("probe"); err != nil {
 		t.Skipf("keychain backend unavailable: %v", err)
 	}
-	if err := s.Delete(); err != nil {
+	if err := probe.Delete(); err != nil {
 		t.Skipf("keychain backend unavailable: %v", err)
 	}
 }
 
 func TestStoreAndGet(t *testing.T) {
-	s := testStore()
+	s := testStore(t)
 	defer func() { _ = s.Delete() }()
-	skipIfUnavailable(t, s)
+	skipIfUnavailable(t)
 
 	if err := s.Set("test-token-value"); err != nil {
 		t.Fatalf("Set() error: %v", err)
@@ -84,8 +111,8 @@ func TestStoreAndGet(t *testing.T) {
 }
 
 func TestGetMissing(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	_ = s.Delete()
 
 	got, err := s.Get()
@@ -98,8 +125,8 @@ func TestGetMissing(t *testing.T) {
 }
 
 func TestDelete(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	_ = s.Set("to-delete")
 
 	if err := s.Delete(); err != nil {
@@ -117,9 +144,9 @@ func TestSetWithFallback_FallsBackToFile(t *testing.T) {
 		t.Skip("keychain Set hangs on macOS CI; file fallback only triggered on Windows")
 	}
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 	defer func() { _ = s.DeleteWithFallback(home) }()
-	skipIfUnavailable(t, s)
+	skipIfUnavailable(t)
 
 	// Use a token longer than the Windows keychain limit (2560 bytes) to
 	// force the file fallback path on Windows.
@@ -140,7 +167,7 @@ func TestSetWithFallback_FallsBackToFile(t *testing.T) {
 
 func TestGetWithFallback_ReadsVersionedFile(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 	defer func() { _ = s.DeleteWithFallback(home) }()
 
 	token := "file-fallback-token"
@@ -159,8 +186,8 @@ func TestGetWithFallback_ReadsVersionedFile(t *testing.T) {
 }
 
 func TestGetWithFallback_VersionedFileWinsOverKeychain(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	defer func() { _ = s.Delete() }()
 
 	// Write a short token to the keychain.
@@ -187,13 +214,13 @@ func TestGetWithFallback_VersionedFileWinsOverKeychain(t *testing.T) {
 
 func TestGetWithFallback_ReturnsEmptyWhenNothingStored(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 	// With no fallback file and nothing stored, GetWithFallback consults the
 	// keychain. As of v5.2.4 a broken keychain backend (e.g. headless Linux with
 	// no Secret Service) surfaces as an error rather than being silently
 	// swallowed — that is the intended behavior, so skip when unavailable and
 	// assert the clean "nothing stored" case only when the backend works.
-	skipIfUnavailable(t, s)
+	skipIfUnavailable(t)
 
 	got, err := s.GetWithFallback(home)
 	if err != nil {
@@ -209,8 +236,8 @@ func TestSetWithFallback_ClearsStaleKeychainOnFallback(t *testing.T) {
 		t.Skip("Windows-only test: requires 2560-byte keychain limit")
 	}
 
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	home := testutil.NewTestHome(t)
 	defer func() { _ = s.DeleteWithFallback(home) }()
 
@@ -246,8 +273,8 @@ func TestSetWithFallback_ClearsStaleKeychainOnFallback(t *testing.T) {
 
 func TestDeleteWithFallback_RemovesFile(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 
 	// Write directly to the file to ensure it exists regardless of platform.
 	token := "to-be-deleted"
@@ -301,7 +328,7 @@ func TestSetWithFallback_FailsWhenCredentialPathCannotBeRemoved(t *testing.T) {
 		t.Skip("keychain security command hangs on macOS CI")
 	}
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 	defer func() { _ = s.DeleteWithFallback(home) }()
 
 	// Make the credential path a non-empty directory so os.Remove fails
@@ -331,8 +358,8 @@ func TestSetWithFallback_FailsWhenCredentialPathCannotBeRemoved(t *testing.T) {
 // fallback file (token A) and a newer token B in the keychain. The keychain
 // token B should be returned and the legacy file removed.
 func TestGetWithFallback_LegacyFilePlusKeychain_ReturnsKeychainToken(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	defer func() { _ = s.Delete() }()
 
 	// Write token B to the keychain.
@@ -367,8 +394,8 @@ func TestGetWithFallback_LegacyFilePlusKeychain_ReturnsKeychainToken(t *testing.
 // that a versioned fallback file is authoritative even when the keychain has
 // a different token.
 func TestGetWithFallback_VersionedFilePlusKeychain_ReturnsFileVersion(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	defer func() { _ = s.Delete() }()
 
 	// Write a different token to the keychain.
@@ -397,8 +424,8 @@ func TestGetWithFallback_VersionedFilePlusKeychain_ReturnsFileVersion(t *testing
 // that when the keychain is empty, the legacy unversioned file is used as a
 // fallback.
 func TestGetWithFallback_LegacyFilePlusEmptyKeychain_ReturnsLegacyFile(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	defer func() { _ = s.Delete() }()
 
 	// Ensure keychain is empty.
@@ -427,8 +454,8 @@ func TestGetWithFallback_LegacyFilePlusEmptyKeychain_ReturnsLegacyFile(t *testin
 // successful keychain write removes any existing fallback file, preventing
 // stale credential rotation.
 func TestSetWithFallback_KeychainSuccessRemovesFallback(t *testing.T) {
-	s := testStore()
-	skipIfUnavailable(t, s)
+	s := testStore(t)
+	skipIfUnavailable(t)
 	defer func() { _ = s.Delete() }()
 
 	home := testutil.NewTestHome(t)
@@ -471,7 +498,7 @@ func TestSetWithFallback_WritesVersionedCredential(t *testing.T) {
 	}
 
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 	defer func() { _ = s.DeleteWithFallback(home) }()
 
 	// Force file fallback with an oversized token.
@@ -513,7 +540,7 @@ func TestSetWithFallback_WritesVersionedCredential(t *testing.T) {
 
 func TestDeleteWithFallback_RemovesFileNoBackend(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 
 	// Seed an authoritative versioned fallback file directly (no backend needed).
 	filePath := filepath.Join(home, ".claude", "juggernaut-credential")
@@ -539,7 +566,7 @@ func TestDeleteWithFallback_RemovesFileNoBackend(t *testing.T) {
 
 func TestGetWithFallback_VersionedFileNoBackend(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 
 	filePath := filepath.Join(home, ".claude", "juggernaut-credential")
 	token := "versioned-authoritative"
@@ -559,7 +586,7 @@ func TestGetWithFallback_VersionedFileNoBackend(t *testing.T) {
 
 func TestGetWithFallback_EmptyVersionedFile(t *testing.T) {
 	home := testutil.NewTestHome(t)
-	s := testStore()
+	s := testStore(t)
 
 	// Versioned envelope with an empty token body.
 	filePath := filepath.Join(home, ".claude", "juggernaut-credential")
