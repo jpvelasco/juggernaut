@@ -1,6 +1,12 @@
 # Dependency updates for the detected ecosystems (github-actions from the
 # generic baseline plus gomod detected from the root go.mod). Monorepos with
 # manifests in subdirectories need one entry per directory — add those by hand.
+#
+# Group names (shared fleet convention): aws-sdk, gomod, codeql-action,
+# artifact-actions, actions. Groups apply to version updates only, so security
+# updates still arrive as individual PRs. Majors stay ungrouped (individually
+# reviewable) except for the action families that must move in lockstep.
+# See .github/workflows/dependabot-auto-merge.yml for the auto-merge gate.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -8,14 +14,36 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      github-actions:
+      # init/analyze/upload-sarif must move together, majors included.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
+        update-types: ["major", "minor", "patch"]
+      artifact-actions:
+        patterns:
+          - "actions/upload-artifact"
+          - "actions/download-artifact"
+        update-types: ["major", "minor", "patch"]
+      actions:
         patterns:
           - "*"
+        exclude-patterns:
+          - "github/codeql-action*"
+          - "actions/upload-artifact"
+          - "actions/download-artifact"
+        update-types: ["minor", "patch"]
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
     groups:
+      aws-sdk:
+        patterns:
+          - "github.com/aws/*"
+        update-types: ["minor", "patch"]
       gomod:
         patterns:
           - "*"
+        exclude-patterns:
+          - "github.com/aws/*"
+        update-types: ["minor", "patch"]
