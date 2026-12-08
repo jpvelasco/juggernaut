@@ -1,0 +1,64 @@
+name: CI Extra
+
+# Repo-specific gates that live outside ci.yml on purpose: `fundamentum apply`
+# rewrites ci.yml wholesale (see jpvelasco/fundamentum#348), which previously
+# dropped these jobs without warning. Keep them here so a re-apply cannot.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  npm-test:
+    name: npm-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('npm/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+      - name: Run npm tests
+        working-directory: npm
+        run: npm test
+
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Shellcheck install scripts
+        run: shellcheck scripts/install.sh scripts/copy-npm-binaries.sh
+
+  goreleaser-snapshot:
+    name: goreleaser snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Build-only: verifies .goreleaser.yml compiles all platforms. NEVER
+      # publishes (no `release`, no tag). Catches config breakage on PRs.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de  # v7
+        with:
+          args: build --snapshot --clean
+      - name: Smoke-test the built linux binary
+        run: |
+          BIN=$(find dist -type f -name juggernaut -path '*linux_amd64*' | head -1)
+          test -n "$BIN" || { echo "no linux/amd64 juggernaut binary in dist/"; exit 1; }
+          chmod +x "$BIN"
+          "$BIN" version
