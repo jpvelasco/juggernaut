@@ -1,0 +1,7 @@
+# UNREVIEWED candidates from commit dee72cd2e3272fba88559df18ada00ca3e85e943
+# Review every entry before committing. Scrub inappropriate source values;
+# retain only legitimate exact exemptions. A committed valid policy signals review.
+111122223333
+123456789012
+444455556666
+999988887777
