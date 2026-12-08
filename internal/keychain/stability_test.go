@@ -27,7 +27,7 @@ func TestSetWithFallback_PreservesKeychainWhenFileWriteFails(t *testing.T) {
 	}
 	home := testutil.NewTestHome(t)
 	s := keychain.NewStore("jug-stability-preserve")
-	skipIfUnavailableStab(t, s)
+	skipIfUnavailable(t)
 	t.Cleanup(func() { _ = s.DeleteWithFallback(home) })
 
 	// Seed a working small credential in the keychain.
@@ -66,7 +66,7 @@ func TestSetWithFallback_PreservesKeychainWhenFileWriteFails(t *testing.T) {
 // (credential stored only under the legacy "api-key" account) is still found.
 func TestGet_FallsBackToLegacyV3Account(t *testing.T) {
 	s := keychain.NewStore("jug-stability-v3")
-	skipIfUnavailableStab(t, s)
+	skipIfUnavailable(t)
 	t.Cleanup(func() { _ = s.Delete() })
 
 	// Seed ONLY the legacy v3 account, leaving the modern account empty.
@@ -95,7 +95,7 @@ func TestSetWithFallback_V1FileMigratesOnWrite(t *testing.T) {
 	s := keychain.NewStore("jug-stability-migrate")
 	if runtime.GOOS != "windows" {
 		// macOS/Linux store the big token in the keychain — needs a backend.
-		skipIfUnavailableStab(t, s)
+		skipIfUnavailable(t)
 	}
 	t.Cleanup(func() { _ = s.DeleteWithFallback(home) })
 
@@ -144,17 +144,4 @@ func first25(b []byte) string {
 		return string(b[:25])
 	}
 	return string(b)
-}
-
-// skipIfUnavailableStab is a local probe (the package's skipIfUnavailable lives
-// in keychain_test.go in the same package; redeclared name avoided).
-func skipIfUnavailableStab(t *testing.T, s *keychain.Store) {
-	t.Helper()
-	if runtime.GOOS == "darwin" {
-		t.Skip("keychain security command hangs on macOS CI")
-	}
-	if err := s.Set("probe"); err != nil {
-		t.Skipf("keychain backend unavailable: %v", err)
-	}
-	_ = s.Delete()
 }
