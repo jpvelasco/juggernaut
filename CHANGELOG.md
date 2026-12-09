@@ -4,6 +4,26 @@ All notable changes to Juggernaut will be documented in this file.
 
 ## [Unreleased]
 
+## [6.7.0] - 2026-12-08
+
+**Feature release.** Restores release checks and expands coverage for credential
+storage and Grok configuration.
+
+### Verification
+
+- **Package and build checks.** CI runs the npm launcher tests, checks shell
+  scripts with ShellCheck, and builds a GoReleaser snapshot for every supported
+  platform.
+- **Credential and region handling.** Keychain tests use a separate service for
+  each test. New Grok tests verify that region values containing shell
+  metacharacters are rejected.
+
+### Other
+
+- **Dependency updates.** Updates the interactive setup libraries `huh` and
+  `bubbles` to 1.0.1. Eligible Dependabot patch and minor updates can now merge
+  after required checks pass.
+
 ## [6.6.5] - 2026-11-24
 
 **Patch release.** Fixes Claude Code reverting an interactive effort choice to `high`.
@@ -1825,7 +1845,8 @@ The installer now shows an upgrade banner when it detects a v1 profile block or 
 [5.1.5]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.5
 [5.1.4]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.4
 [5.1.3]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.3
-[Unreleased]: https://github.com/jpvelasco/juggernaut/compare/v6.6.5...HEAD
+[Unreleased]: https://github.com/jpvelasco/juggernaut/compare/v6.7.0...HEAD
+[6.7.0]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.7.0
 [6.6.5]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.6.5
 [6.6.4]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.6.4
 [6.6.3]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.6.3
