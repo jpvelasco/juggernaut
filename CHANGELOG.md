@@ -4,6 +4,23 @@ All notable changes to Juggernaut will be documented in this file.
 
 ## [Unreleased]
 
+## [6.7.1] - 2026-12-12
+
+**Patch release.** Updates the Go toolchain and AWS SDK used by the CLI.
+
+### Fixed
+
+- **AWS configuration parsing.** The updated AWS SDK fixes a panic when a value
+  in a shared AWS config or credentials file consists of a single quote.
+
+### Other
+
+- **Go runtime and system calls.** Release binaries use Go 1.26.12, which
+  includes `net/http` security fixes, and `golang.org/x/sys` v0.51.0.
+- **Coverage reporting.** Maintainers can refresh Codecov and Codacy reports by
+  running CI manually on `main`. The macOS uploader uses Python 3.14 so its
+  coverage report reaches Codecov.
+
 ## [6.7.0] - 2026-12-08
 
 **Feature release.** Restores release checks and expands coverage for credential
@@ -1845,7 +1862,8 @@ The installer now shows an upgrade banner when it detects a v1 profile block or 
 [5.1.5]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.5
 [5.1.4]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.4
 [5.1.3]: https://github.com/jpvelasco/juggernaut/releases/tag/v5.1.3
-[Unreleased]: https://github.com/jpvelasco/juggernaut/compare/v6.7.0...HEAD
+[Unreleased]: https://github.com/jpvelasco/juggernaut/compare/v6.7.1...HEAD
+[6.7.1]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.7.1
 [6.7.0]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.7.0
 [6.6.5]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.6.5
 [6.6.4]: https://github.com/jpvelasco/juggernaut/releases/tag/v6.6.4
