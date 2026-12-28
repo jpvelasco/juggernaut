@@ -5,6 +5,12 @@ on:
     branches: ["main"]
   pull_request:
     branches: ["main"]
+  # Weekly coverage safety net: bot auto-merge (app/github-actions) fires no
+  # push workflow on main, which can starve Codacy coverage until the next
+  # human merge (#586). A scheduled run regenerates the coverage artifact and
+  # keeps the dashboard's coverage gate armed.
+  schedule:
+    - cron: "37 6 * * 1"  # Mondays 06:37 UTC
   workflow_dispatch:
 
 permissions:
@@ -128,9 +134,10 @@ jobs:
       # Hand the reports to the privileged upload jobs as artifacts. The test
       # job runs untrusted PR code, so it holds no OIDC token and no Codacy
       # token. The upload jobs consume these artifacts on pushes and manual
-      # runs on main.
+      # runs on main; the Codacy upload also runs on the weekly scheduled
+      # run (#586).
       - name: Save coverage report
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-${{ matrix.os }}
@@ -225,12 +232,13 @@ jobs:
             exit 1
           fi
 
-  # Codacy uploads on pushes and manual runs on main. The token comes from
-  # the `codacy` environment, which should be restricted to the default
+  # Codacy uploads on pushes, manual runs, and one weekly scheduled run on
+  # main, so bot auto-merges cannot starve coverage (#586). The token comes
+  # from the `codacy` environment, which should be restricted to the default
   # branch (see GITHUB_SETTINGS.md) so PRs can never reach the secret.
   codacy-upload:
     name: Codacy upload
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     needs: test
     runs-on: ubuntu-latest
     environment: codacy
