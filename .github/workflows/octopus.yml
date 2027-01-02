@@ -11,4 +11,4 @@ jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: octopusreview/action@c7156c0dc465c20e8b06da84b92b64f9ae8c7c36
+      - uses: octopusreview/action@0d3c3ea09f78e3865e2035e61b4011f99f610f52
